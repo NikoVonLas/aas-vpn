@@ -37,7 +37,7 @@ fieldset{min-width:0;border:1px solid var(--line);border-radius:8px;padding:16px
 
 .profile-link{display:inline-flex;align-items:center;gap:8px}.profile-link[aria-current=page]{background:var(--red);color:#fff;border-color:var(--red)}.default-badge{vertical-align:middle;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%);border-radius:4px!important;padding-right:16px!important}.editor-summary h2 .default-badge{max-width:100%}.form-actions>form{margin:0}.card>.form-actions{margin-top:16px}@media(max-width:720px){.profile-label{display:none}.form-actions>.btn-primary:last-child{margin-left:0}.form-actions>form>.btn{width:100%}}
 
-@media(max-width:720px){.device-edit:has(>.form-actions){grid-template-columns:minmax(0,1fr)}.form-actions>.device-actions{display:flex;justify-content:flex-start}}
+@media(max-width:720px){.device-edit:has(>.form-actions){grid-template-columns:minmax(0,1fr)}}
 
 .check-label[data-bs-toggle=tooltip]{color:var(--muted);width:fit-content;max-width:100%}.check-label[data-bs-toggle=tooltip] input{pointer-events:none}
 
@@ -59,3 +59,11 @@ code{color:var(--text);overflow-wrap:anywhere}
 .phone-field:has(.is-invalid)>.invalid-feedback{display:block}
 
 .iti__search-input::placeholder{color:var(--muted);opacity:1}
+
+.device-card .form-actions,.device-card>.device-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}
+.device-card .form-actions>.device-actions{display:contents}
+.device-install,.device-actions>a,.device-card .form-actions>p,.device-card>.device-actions>.delete-device{grid-column:1/-1}
+.device-install{display:grid;grid-template-columns:minmax(max-content,1fr) repeat(2,minmax(0,1fr));gap:8px}
+.device-card .form-actions>.btn-primary:last-child{margin-left:0}
+.device-card .form-actions:not(:has(.delete-device))>.btn-primary{grid-column:1/-1}
+@media(max-width:720px){.device-install>.btn{padding-inline:6px}}
