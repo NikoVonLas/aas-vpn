@@ -127,13 +127,26 @@ test('device has one save action for both fields', async ({ page }) => {
     expect(controls[0].bottom).toBe(controls[1].bottom);
     expect(controls[1].bottom).toBeLessThan(controls[2].top);
     expect(controls[0].x).toBeLessThan(controls[1].x);
-    const actions = await form.locator('.device-actions').boundingBox();
-    expect(actions.x).toBeLessThan(controls[2].x);
-    expect(Math.abs(actions.y - controls[2].top)).toBeLessThan(2);
   } else {
     expect(controls[0].bottom).toBeLessThan(controls[1].top);
     expect(controls[1].bottom).toBeLessThan(controls[2].top);
   }
+  const actions = form.locator('.form-actions .btn');
+  await expect(actions).toHaveText(['Установить', 'QR', 'Файл', 'Маршрутизация', 'Удалить', 'Сохранить']);
+  const [install, qr, file, route, remove, submit] = await actions.evaluateAll(buttons =>
+    buttons.map(button => button.getBoundingClientRect().toJSON()));
+  const bounds = await form.boundingBox();
+  for (const [left, right] of [[install, file], [route, route], [remove, submit]]) {
+    expect(left.left).toBeCloseTo(bounds.x, 0);
+    expect(right.right).toBeCloseTo(bounds.x + bounds.width, 0);
+    expect(left.top).toBe(right.top);
+  }
+  expect(qr.top).toBe(install.top);
+  expect(install.right).toBeLessThan(qr.left);
+  expect(qr.right).toBeLessThan(file.left);
+  expect(file.bottom).toBeLessThan(route.top);
+  expect(route.bottom).toBeLessThan(remove.top);
+  expect(remove.width).toBeCloseTo(submit.width, 0);
   await expect(exit).toHaveCSS('padding-right', '40px');
   await expect(exit).toHaveCSS('background-position', 'calc(100% - 12px) 50%');
   await exit.selectOption('2');
