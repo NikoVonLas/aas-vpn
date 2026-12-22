@@ -25,6 +25,39 @@ def test_migration_repeat_and_nullable_password(portal):
     assert client.get('/admin').status_code == 200
 
 
+def test_browser_identifiers_and_cookie_upgrade(portal):
+    app, client = portal
+    client.cookies.clear()
+    response = client.get('/')
+    assert 'aas' not in response.headers['set-cookie'].lower()
+    assert 'aas' not in client.get('/assets/js/forms.js').text.lower()
+    csrf = client.cookies.get(app.auth.CSRF_COOKIE)
+    admin_login(app, client)
+    session = client.cookies.get(app.auth.COOKIE)
+    client.cookies.clear()
+    client.cookies.set('__Host-aas_admin', session, domain='portal.example.test')
+    client.cookies.set('__Host-aas_csrf', csrf, domain='portal.example.test')
+    assert client.get('/admin').status_code == 200
+    assert client.cookies.get(app.auth.COOKIE) == session
+    assert client.cookies.get(app.auth.CSRF_COOKIE) == csrf
+    assert not any('aas' in key for key in client.cookies)
+    assert client.get('/admin').status_code == 200
+    assert post(client, '/admin/logout').status_code == 303
+    assert not client.cookies.get(app.auth.COOKIE)
+
+
+def test_logout_during_cookie_upgrade(portal):
+    app, client = portal
+    admin_login(app, client)
+    token = client.cookies.get(app.auth.COOKIE)
+    client.cookies.delete(app.auth.COOKIE)
+    client.cookies.set('__Host-aas_admin', token, domain='portal.example.test')
+    assert post(client, '/admin/logout').status_code == 303
+    assert not client.cookies.get(app.auth.COOKIE)
+    assert not client.cookies.get('__Host-aas_admin')
+    assert not app.identities.session(token)
+
+
 def test_session_integrity_and_expiration(portal):
     app, client = portal
     token, _ = app.auth_store.login('admin', 'test-password', '', 'test')

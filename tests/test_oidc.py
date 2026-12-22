@@ -101,6 +101,17 @@ def test_no_automatic_link_by_email_or_admin_claim(provider):
     assert not client.cookies.get(app.auth.COOKIE)
 
 
+def test_callback_during_cookie_upgrade(provider):
+    app, client, state = provider
+    admin_login(app, client)
+    params = start(client, state, 'link')
+    browser = client.cookies.get(oidc.COOKIE)
+    client.cookies.delete(oidc.COOKIE)
+    client.cookies.set('__Host-aas_oidc', browser, domain='portal.example.test')
+    assert client.get(oidc.CALLBACK, params=params).status_code == 303
+    assert not any('aas' in key for key in client.cookies)
+
+
 def test_flow_browser_binding_and_expiry(provider):
     app, client, state = provider
     params = start(client, state)

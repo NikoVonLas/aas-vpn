@@ -86,7 +86,7 @@ async def validate_csrf(request, token):
             return friendly_http_error(request, HTTPException(413, "Форма слишком большая"))
         form = await request.form()
         supplied = request.headers.get("X-CSRF-Token") or form.get("csrf_token", "")
-        if not isinstance(supplied, str) or not request.cookies.get("__Host-aas_csrf") or not secrets.compare_digest(supplied, token):
+        if not isinstance(supplied, str) or not auth.browser_cookie(request, auth.CSRF_COOKIE) or not secrets.compare_digest(supplied, token):
             return friendly_http_error(request, HTTPException(403, "Обновите страницу и повторите действие (CSRF)"))
         # BaseHTTPMiddleware must leave the original body available to FastAPI.
     return None
@@ -97,7 +97,7 @@ async def csrf_and_privacy(request, call_next):
     authentication = request.url.path in {'/login', '/admin/login', '/admin/logout'} or request.url.path.startswith(('/login/', '/security/'))
     if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'} and not authentication and Path(DB).with_name('maintenance').exists():
         return friendly_http_error(request, HTTPException(503, 'Сервис обновляется. Повторите действие через несколько минут', headers={'Retry-After': '30'}))
-    token = request.cookies.get("__Host-aas_csrf") or secrets.token_urlsafe(32)
+    token = auth.browser_cookie(request, auth.CSRF_COOKIE) or secrets.token_urlsafe(32)
     error = await validate_csrf(request, token)
     if error is not None:
         return error
@@ -112,10 +112,28 @@ async def csrf_and_privacy(request, call_next):
         request_context.reset(context_token)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    if not request.cookies.get("__Host-aas_csrf"):
-        response.set_cookie("__Host-aas_csrf", token, httponly=True, secure=True, samesite="strict", path="/")
+    if not request.cookies.get(auth.CSRF_COOKIE):
+        response.set_cookie(auth.CSRF_COOKIE, token, httponly=True, secure=True, samesite="strict", path="/")
+    migrate_browser_cookies(request, response)
     return response
 
+
+def migrate_browser_cookies(request, response):
+    # Never overwrite a login, logout or a fresh browser-bound challenge.
+    written = {value.partition('=')[0] for value in response.headers.getlist('set-cookie')}
+    for name, old in auth.LEGACY_COOKIES.items():
+        if old not in request.cookies:
+            continue
+        if name == auth.COOKIE and name not in written and name not in request.cookies:
+            token = request.cookies[old]
+            if identities.session(token, limited=True):
+                response.set_cookie(name, token, secure=True, httponly=True, samesite='lax', path='/')
+        # Short-lived flows keep their original expiry until consumed or replaced.
+        if name in (auth.RETURN_COOKIE, auth.OIDC_COOKIE) and name not in written and name not in request.cookies:
+            continue
+        response.delete_cookie(old, path='/', secure=True, httponly=True)
+    if 'aas_session' in request.cookies:
+        response.delete_cookie('aas_session', path='/')
 
 
 @contextmanager
@@ -171,7 +189,7 @@ def startup():
 
 def page(title, body, show_header=False):
     request = request_context.get()
-    actor = identities.session(request.cookies.get(auth.COOKIE, ''), limited=True) if request else None
+    actor = identities.session(auth.browser_cookie(request, auth.COOKIE), limited=True) if request else None
     navigation = navigation_model(actor) if show_header and actor and actor['ready'] and not actor['must_change'] else []
     active = getattr(request.state, 'active_section', '') if request else ''
     return HTMLResponse(render('base.html', title=title, body=body, show_header=show_header,
@@ -203,9 +221,9 @@ def latin_slug(value, fallback):
 
 
 def current_account(request, limited=False):
-    row = identities.session(request.cookies.get(auth.COOKIE, ''), limited=limited)
+    row = identities.session(auth.browser_cookie(request, auth.COOKIE), limited=limited)
     if not row:
-        partial = identities.session(request.cookies.get(auth.COOKIE, ''), limited=True)
+        partial = identities.session(auth.browser_cookie(request, auth.COOKIE), limited=True)
         raise HTTPException(303, headers={"Location": SECURITY_PATH if partial else '/'})
     if row['must_change'] and not limited:
         raise HTTPException(303, headers={"Location": SECURITY_PATH})
@@ -257,7 +275,7 @@ def account_for_phone(phone):
 
 
 def admin_ok(request):
-    row = identities.session(request.cookies.get(auth.COOKIE, ''))
+    row = identities.session(auth.browser_cookie(request, auth.COOKIE))
     if not row or row['must_change']:
         return False
     with auth_store.db() as con:
@@ -346,7 +364,7 @@ def friendly_http_error(request: Request, exc: HTTPException):
     if 300 <= exc.status_code < 400 and location:
         response = RedirectResponse(location, status_code=exc.status_code)
         if location == '/security/confirm':
-            response.set_cookie('__Host-aas_return', return_signer().dumps(return_path(request)),
+            response.set_cookie(auth.RETURN_COOKIE, return_signer().dumps(return_path(request)),
                                 secure=True, httponly=True, samesite='lax', max_age=600, path='/')
         return response
     detail = str(exc.detail or 'Не удалось выполнить запрос')
@@ -400,7 +418,7 @@ def clear_legacy_cookies(response):
 
 @app.post("/admin/logout", responses=HTTP_RESPONSES)
 def admin_logout(request: Request):
-    auth_store.logout(request.cookies.get(auth.COOKIE, ''))
+    auth_store.logout(auth.browser_cookie(request, auth.COOKIE))
     response = RedirectResponse(ADMIN_LOGIN_PATH, 303)
     response.delete_cookie(auth.COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     clear_legacy_cookies(response)
@@ -732,7 +750,7 @@ def validation_error(request: Request, exc: RequestValidationError):
 
 @app.exception_handler(httpx.HTTPError)
 def upstream_error(request: Request, exc):
-    return friendly_http_error(request, HTTPException(502, 'Сервис VPN временно недоступен'))
+    return friendly_http_error(request, HTTPException(502, 'Сервис временно недоступен'))
 
 
 def navigation_model(actor):

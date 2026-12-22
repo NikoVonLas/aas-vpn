@@ -15,10 +15,11 @@ from joserfc import jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
 
+import auth
 import identity
 
 CALLBACK = '/login/oidc/callback'
-COOKIE = '__Host-aas_oidc'
+COOKIE = auth.OIDC_COOKIE
 ERROR = 'Вход через провайдера не подтверждён. Начните заново.'
 FIELDS = [('issuer', 'Issuer URL (для Keycloak — адрес realm)'),
           ('client_id', 'Client ID'), ('client_secret', 'Client secret')]
@@ -119,7 +120,7 @@ class OIDC:
         payload = {'purpose': purpose, 'config': fingerprint(config),
                    'nonce': secrets.token_urlsafe(32), 'verifier': secrets.token_urlsafe(48),
                    'redirect_uri': self.redirect_uri(),
-                   'session': request.cookies.get(self.p.auth.COOKIE, '') if actor else ''}
+                   'session': auth.browser_cookie(request, auth.COOKIE) if actor else ''}
         # Store only the digest of the existing local session.
         payload['session'] = self.p.auth_store.digest(payload['session']) if actor else ''
         async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
@@ -138,7 +139,7 @@ class OIDC:
 
     def consume(self, request):
         state = request.query_params.get('state', '')
-        browser = request.cookies.get(COOKIE, '')
+        browser = auth.browser_cookie(request, COOKIE)
         if not state or len(state) > 128 or not browser:
             raise ValueError(ERROR)
         with self.p.auth_store.db() as con:
