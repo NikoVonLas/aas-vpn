@@ -41,6 +41,8 @@ for (const [name, path, active] of [
 for (const [name, path] of [['login', '/admin/login'], ['not-found', '/missing-page']]) {
   test(`${name} layout`, async ({ page }) => {
     await page.goto(path);
+    await expect(page.locator('html')).not.toContainText(/aas|vpn|впн/i);
+    await expect(page.locator('#connect-dialog, script[src="/assets/js/connect.js"]')).toHaveCount(0);
     await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
   });
 }
@@ -343,6 +345,8 @@ test('virtual FIDO2 registration, authentication, replay and deletion', async ({
 test('one login form serves every entry URL', async ({ page }) => {
   for (const path of ['/', '/admin/login', '/?method=phone', '/?method=webauthn']) {
     await page.goto(path);
+    await expect(page.locator('.brand, .logo')).toHaveCount(0);
+    await expect(page).toHaveTitle('Вход');
     const form = page.locator('form[action="/login"]');
     await expect(form).toHaveCount(1);
     await expect(page.getByRole('navigation', { name: 'Способ входа' })).toHaveCount(0);

@@ -65,7 +65,7 @@ def phone_login(app, client, phone='+79990000001'):
 
 
 def post(client, path, data=None, **kwargs):
-    return client.post(path, data={**(data or {}), 'csrf_token': client.cookies.get('__Host-aas_csrf')}, **kwargs)
+    return client.post(path, data={**(data or {}), 'csrf_token': client.cookies.get('__Host-csrf')}, **kwargs)
 
 
 KEY = base64.b64encode(b'a' * 32).decode()

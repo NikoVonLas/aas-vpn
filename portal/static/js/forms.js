@@ -30,11 +30,30 @@ if (loginForm) {
   window.addEventListener('pageshow', update);
 }
 // A per-tab, ten-minute draft allowlist. No passwords, codes or private config.
+const draftPrefix = 'form-draft:';
 const draftNames = new Set(['name', 'username', 'phone', 'device_limit', 'enabled', 'state_present', 'ru_exit_id', 'role_id', 'roles', 'roles_present', 'permissions', 'primary', 'secondary', 'required', 'ru', 'direct']);
 const draftForms = document.querySelectorAll('form[id^=account-form-], .routing-form, form[action="/admin/roles/save"], .device-edit');
 const resume = new URL(location.href).searchParams.has('resume');
+// Upgrade per-tab drafts once, including those for forms on other pages.
+function upgradeDrafts() {
+  for (const key of Object.keys(sessionStorage)) {
+    const match = /^[a-z]{3}-draft:(\/(?:accounts|admin|device)\/[^:]+:.*)$/.exec(key);
+    if (!match) continue;
+    const raw = sessionStorage.getItem(key);
+    let draft;
+    try { draft = JSON.parse(raw); } catch { continue; }
+    if (!Number.isFinite(draft?.at) || !draft.values ||
+        !Object.entries(draft.values).every(([name, values]) => draftNames.has(name) && Array.isArray(values))) continue;
+    const target = draftPrefix + match[1];
+    if (Date.now() - draft.at < 600000 && sessionStorage.getItem(target) === null) {
+      sessionStorage.setItem(target, raw);
+    }
+    sessionStorage.removeItem(key);
+  }
+}
+try { upgradeDrafts(); } catch { /* Storage can be disabled. */ }
 for (const form of draftForms) {
-  const storageKey = 'aas-draft:' + new URL(form.action).pathname + ':' + (form.dataset.draftId || '');
+  const storageKey = draftPrefix + new URL(form.action).pathname + ':' + (form.dataset.draftId || '');
   try {
     const raw = sessionStorage.getItem(storageKey);
     const draft = raw ? JSON.parse(raw) : null;
@@ -72,7 +91,7 @@ if (identifier) {
   identifier.spellcheck = false;
 }
 document.querySelector('form[action="/admin/logout"]')?.addEventListener('submit', () => {
-  try { Object.keys(sessionStorage).filter(key => key.startsWith('aas-draft:')).forEach(key => sessionStorage.removeItem(key)); } catch { /* Optional storage. */ }
+  try { Object.keys(sessionStorage).filter(key => key.startsWith(draftPrefix)).forEach(key => sessionStorage.removeItem(key)); } catch { /* Optional storage. */ }
 });
 
 for (const element of document.querySelectorAll('[data-bs-toggle=tooltip]')) {

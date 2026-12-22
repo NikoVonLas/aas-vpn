@@ -18,11 +18,24 @@ USER_BUCKET = 'user:'
 ACCOUNT_BY_CREDENTIAL = 'SELECT id FROM accounts WHERE admin_id=?'
 
 
-COOKIE = '__Host-aas_admin'
+COOKIE = '__Host-session'
+CSRF_COOKIE = '__Host-csrf'
+RETURN_COOKIE = '__Host-return'
+OIDC_COOKIE = '__Host-oidc'
+LEGACY_COOKIES = {
+    COOKIE: '__Host-aas_admin',
+    CSRF_COOKIE: '__Host-aas_csrf',
+    RETURN_COOKIE: '__Host-aas_return',
+    OIDC_COOKIE: '__Host-aas_oidc',
+}
 HASHER = PasswordHasher()
 INVALID = 'Неверный логин, пароль или код 2FA'
 REVOKE_SESSIONS = 'DELETE FROM sessions WHERE admin_id=?'
 ADMIN_QUERY = 'SELECT * FROM admins WHERE id=?'
+
+
+def browser_cookie(request, name):
+    return request.cookies.get(name, request.cookies.get(LEGACY_COOKIES[name], ''))
 
 
 class Auth:

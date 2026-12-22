@@ -97,6 +97,26 @@ test('login error preserves identifier and auto-detection explains next step', a
   await expect(page.locator('[name=password]')).toHaveValue('');
 });
 
+test('role draft survives the storage key upgrade', async ({ page }) => {
+  await login(page);
+  await page.goto('/admin/roles/user/edit');
+  const field = page.locator('#role-user').getByLabel('Название', { exact: true });
+  await field.fill('Черновик до обновления');
+  await page.evaluate(() => {
+    const key = 'form-draft:/admin/roles/save:user';
+    const value = sessionStorage.getItem(key);
+    if (!value) throw new Error('Missing role draft');
+    sessionStorage.setItem('aas-draft:/admin/roles/save:user', value);
+    sessionStorage.setItem('aas-draft:/accounts/new:', JSON.stringify({ ...JSON.parse(value), at: 1 }));
+    sessionStorage.setItem('unrelated', 'keep');
+    sessionStorage.removeItem(key);
+  });
+  await page.goto('/admin/roles/user/edit?resume=1');
+  await expect(field).toHaveValue('Черновик до обновления');
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.includes('-draft:')))).toEqual([]);
+  expect(await page.evaluate(() => sessionStorage.getItem('unrelated'))).toBe('keep');
+});
+
 test('role draft resumes after confirmation without repeating POST', async ({ page }) => {
   await login(page);
   await page.goto('/admin/roles/user/edit');

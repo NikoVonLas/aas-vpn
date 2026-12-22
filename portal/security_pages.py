@@ -69,7 +69,7 @@ class SecurityPages:
         self.confirmations = Confirmations(portal.identities)
 
     def browser(self, request):
-        return request.cookies.get('__Host-aas_csrf', '')
+        return self.p.auth.browser_cookie(request, self.p.auth.CSRF_COOKIE)
 
     def finish(self, token):
         session = self.p.identities.session(token, limited=True)
@@ -84,16 +84,15 @@ class SecurityPages:
         if request and destination != SECURITY_PATH:
             from itsdangerous import BadSignature
             try:
-                saved = self.p.return_signer().loads(request.cookies.get('__Host-aas_return', ''), max_age=600)
+                saved = self.p.return_signer().loads(self.p.auth.browser_cookie(request, self.p.auth.RETURN_COOKIE), max_age=600)
                 destination = local_path(saved)
                 destination += ('&' if '?' in destination else '?') + 'resume=1'
             except BadSignature:
                 pass
         response = RedirectResponse(destination, 303)
         response.set_cookie(self.p.auth.COOKIE, token, secure=True, httponly=True, samesite='lax', path='/')
-        response.delete_cookie('aas_session', path='/')
         if destination != SECURITY_PATH:
-            response.delete_cookie('__Host-aas_return', path='/', secure=True, httponly=True)
+            response.delete_cookie(self.p.auth.RETURN_COOKIE, path='/', secure=True, httponly=True)
         return response
 
     def profile_actor(self, request, enrollment=False):
@@ -225,7 +224,7 @@ LEFT JOIN admins c ON c.id=a.admin_id WHERE a.enabled=1 AND (c.id IS NULL OR c.e
                           dial=json.loads(row['payload']).get('dial', ''), expires=row['expires'], expired=row['expires'] <= time.time()))
 
     def phone_poll(self, request, key):
-        actor = self.p.identities.session(request.cookies.get(self.p.auth.COOKIE, ''), limited=True)
+        actor = self.p.identities.session(self.p.auth.browser_cookie(request, self.p.auth.COOKIE), limited=True)
         with self.p.auth_store.db() as con:
             row = con.execute('SELECT * FROM challenges WHERE id=? AND browser_hash=? AND method=? AND expires>?',
                               (key, self.p.auth_store.digest(self.browser(request)), 'phone', int(time.time()))).fetchone()
